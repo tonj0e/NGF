@@ -322,21 +322,22 @@ html.ngf-dark .app-backdrop {
 }
 
 /* ── Animated logo while the app opens (components/SplashLogo.tsx) ── */
-.ngf-splash .ngf-l { opacity: 0; transform-box: fill-box; animation: ngf-letter .55s cubic-bezier(.2,.9,.3,1.2) forwards; }
-.ngf-splash .ngf-l1 { animation-delay: .1s; }
-.ngf-splash .ngf-l2 { animation-delay: .4s; }
-.ngf-splash .ngf-l3 { animation-delay: .7s; }
-.ngf-splash .ngf-arrow { stroke-dasharray: 1; stroke-dashoffset: 1; animation: ngf-draw .8s ease-out 1.15s forwards; }
-.ngf-splash .ngf-head { opacity: 0; transform-box: fill-box; transform-origin: center; animation: ngf-pop .3s ease-out 1.9s forwards; }
-.ngf-splash .ngf-name { opacity: 0; animation: ngf-fade .6s ease-out 2s forwards; }
-.ngf-splash .ngf-bar span { animation: ngf-slide 1.1s ease-in-out infinite; }
-@keyframes ngf-letter { from { opacity: 0; transform: translateX(-40px) scale(.9); } to { opacity: 1; transform: none; } }
-@keyframes ngf-draw { to { stroke-dashoffset: 0; } }
-@keyframes ngf-pop { from { opacity: 0; transform: scale(.3); } to { opacity: 1; transform: scale(1); } }
+/* The logo's own dark navy (same in light and dark mode), the mark wipes in, a light sweeps over it, then the tagline. */
+.ngf-splash { background: radial-gradient(ellipse at 50% 42%, #0a1f3f 0%, #040f22 62%); }
+.ngf-splash .ngf-mark { clip-path: inset(-25% 100% -25% -25%); animation: ngf-wipe .9s cubic-bezier(.65,0,.35,1) .15s forwards; filter: drop-shadow(0 0 18px rgba(64, 200, 240, .35)); }
+.ngf-splash .ngf-shine { position: absolute; inset: 0; pointer-events: none;
+  background: linear-gradient(100deg, transparent 30%, rgba(255,255,255,.85) 48%, transparent 66%) no-repeat;
+  background-size: 250% 100%; background-position: 150% 0;
+  -webkit-mask: url(/ngf-mark.png) center / 100% 100% no-repeat; mask: url(/ngf-mark.png) center / 100% 100% no-repeat;
+  animation: ngf-shine 1s ease-in-out 1.15s forwards; }
+.ngf-splash .ngf-tag { margin: 0; color: #68c3ea; font: 600 clamp(.85rem, 3.6vw, 1.1rem)/1 'Space Grotesk', 'Helvetica Neue', Arial, sans-serif;
+  letter-spacing: .32em; padding-left: .32em; opacity: 0; animation: ngf-fade .7s ease-out 1.5s forwards; }
+.ngf-splash .ngf-bar { background: rgba(104, 195, 234, .18); }
+.ngf-splash .ngf-bar span { background: #4fd8f0; animation: ngf-slide 1.1s ease-in-out infinite; }
+@keyframes ngf-wipe { to { clip-path: inset(-25% -25% -25% -25%); } }
+@keyframes ngf-shine { from { background-position: 150% 0; } to { background-position: -50% 0; } }
 @keyframes ngf-fade { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
 @keyframes ngf-slide { 0% { transform: translateX(-120%); } 100% { transform: translateX(320%); } }
 @media (prefers-reduced-motion: reduce) {
   .ngf-splash * { animation-duration: .01s !important; animation-delay: 0s !important; }
 }
-html.ngf-dark .ngf-splash { background: var(--card); }
-html.ngf-dark .ngf-splash [fill="#0b2a6b"] { fill: #9db8f0; }
