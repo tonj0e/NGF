@@ -8,6 +8,10 @@ import android.os.Build;
 import android.content.ContentValues;
 import android.os.Environment;
 import android.os.PowerManager;
+import android.os.BatteryManager;
+import android.content.ComponentName;
+import android.content.pm.PackageManager;
+import android.location.LocationManager;
 import android.provider.MediaStore;
 import android.util.Base64;
 import java.io.File;
@@ -50,6 +54,18 @@ public class NgfTrackerPlugin extends Plugin {
         o.put("notifications", Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU || getPermissionState("notifications") == PermissionState.GRANTED);
         PowerManager pm = (PowerManager) getContext().getSystemService(Context.POWER_SERVICE);
         o.put("batteryUnrestricted", pm != null && pm.isIgnoringBatteryOptimizations(getContext().getPackageName()));
+        // v1.7: what the "Setup for tracking" checklist and the battery saver screen need
+        o.put("powerSave", pm != null && pm.isPowerSaveMode());
+        o.put("precise", ContextCompat.checkSelfPermission(getContext(), Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED);
+        LocationManager lm = (LocationManager) getContext().getSystemService(Context.LOCATION_SERVICE);
+        boolean locOn = true;
+        try { locOn = Build.VERSION.SDK_INT >= Build.VERSION_CODES.P ? lm.isLocationEnabled() : (lm.isProviderEnabled(LocationManager.GPS_PROVIDER) || lm.isProviderEnabled(LocationManager.NETWORK_PROVIDER)); } catch (Exception ignored) { }
+        o.put("locationOn", locOn);
+        o.put("autostartBrand", autostartBrand());
+        o.put("autostartDone", p.autostartDone());
+        int bat = -1;
+        try { BatteryManager bm = (BatteryManager) getContext().getSystemService(Context.BATTERY_SERVICE); bat = bm.getIntProperty(BatteryManager.BATTERY_PROPERTY_CAPACITY); } catch (Exception ignored) { }
+        o.put("battery", bat);
         String version = "";
         try { version = getContext().getPackageManager().getPackageInfo(getContext().getPackageName(), 0).versionName; } catch (Exception ignored) { }
         o.put("version", version);
@@ -176,6 +192,72 @@ public class NgfTrackerPlugin extends Plugin {
             i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
             getContext().startActivity(i);
         }
+        call.resolve();
+    }
+
+    /** Phones from these makers stop background apps unless "auto-start" is allowed for the app ("" = not needed). */
+    private static String autostartBrand() {
+        String m = (Build.MANUFACTURER == null ? "" : Build.MANUFACTURER).toLowerCase();
+        for (String b : new String[] { "xiaomi", "redmi", "poco", "oppo", "realme", "vivo", "iqoo", "oneplus", "huawei", "honor", "asus", "letv", "tecno", "infinix", "itel" })
+            if (m.contains(b)) return b;
+        return "";
+    }
+
+    /** Opens the maker's auto-start page (each maker hides it somewhere else); falls back to the app's own settings page. */
+    @PluginMethod
+    public void openAutostartSettings(PluginCall call) {
+        String[][] pages = {
+            { "com.miui.securitycenter", "com.miui.permcenter.autostart.AutoStartManagementActivity" },
+            { "com.coloros.safecenter", "com.coloros.safecenter.permission.startup.StartupAppListActivity" },
+            { "com.coloros.safecenter", "com.coloros.safecenter.startupapp.StartupAppListActivity" },
+            { "com.oplus.safecenter", "com.oplus.safecenter.permission.startup.StartupAppListActivity" },
+            { "com.oppo.safe", "com.oppo.safe.permission.startup.StartupAppListActivity" },
+            { "com.vivo.permissionmanager", "com.vivo.permissionmanager.activity.BgStartUpManagerActivity" },
+            { "com.iqoo.secure", "com.iqoo.secure.ui.phoneoptimize.AddWhiteListActivity" },
+            { "com.iqoo.secure", "com.iqoo.secure.ui.phoneoptimize.BgStartUpManager" },
+            { "com.huawei.systemmanager", "com.huawei.systemmanager.startupmgr.ui.StartupNormalAppListActivity" },
+            { "com.huawei.systemmanager", "com.huawei.systemmanager.optimize.process.ProtectActivity" },
+            { "com.hihonor.systemmanager", "com.hihonor.systemmanager.startupmgr.ui.StartupNormalAppListActivity" },
+            { "com.oneplus.security", "com.oneplus.security.chainlaunch.view.ChainLaunchAppListActivity" },
+            { "com.asus.mobilemanager", "com.asus.mobilemanager.powersaver.PowerSaverSettings" },
+            { "com.letv.android.letvsafe", "com.letv.android.letvsafe.AutobootManageActivity" },
+            { "com.transsion.phonemaster", "com.cyin.himgr.autostart.AutoStartActivity" },
+        };
+        for (String[] pg : pages) {
+            try {
+                Intent i = new Intent().setComponent(new ComponentName(pg[0], pg[1])).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                if (getContext().getPackageManager().resolveActivity(i, 0) == null) continue;
+                getContext().startActivity(i);
+                call.resolve(); return;
+            } catch (Exception ignored) { }
+        }
+        openAppSettings(call);
+    }
+
+    /** The agent says auto-start is on (Android cannot check it). */
+    @PluginMethod
+    public void setAutostartDone(PluginCall call) {
+        new TrackerPrefs(getContext()).autostartDone(call.getBoolean("done", true));
+        call.resolve(status());
+    }
+
+    /** Opens the phone's battery saver switch. */
+    @PluginMethod
+    public void openBatterySaverSettings(PluginCall call) {
+        try {
+            Intent i = new Intent(Settings.ACTION_BATTERY_SAVER_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+            getContext().startActivity(i);
+        } catch (Exception e) {
+            Intent i = new Intent(Intent.ACTION_POWER_USAGE_SUMMARY).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+            try { getContext().startActivity(i); } catch (Exception ignored) { }
+        }
+        call.resolve();
+    }
+
+    /** Opens the phone's Location on/off page. */
+    @PluginMethod
+    public void openLocationSettings(PluginCall call) {
+        try { getContext().startActivity(new Intent(Settings.ACTION_LOCATION_SOURCE_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)); } catch (Exception ignored) { }
         call.resolve();
     }
 

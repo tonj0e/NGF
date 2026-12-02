@@ -2,6 +2,7 @@
 import { useEffect, useState } from 'react'
 import { MapPin, LogOut } from 'lucide-react'
 import { Session } from '@/types'
+import TrackingSetup from '@/components/agent/TrackingSetup'
 import { startAgentTracker, stopAgentTracker, punchOut, restartTracking, useAgentTracker, nativeTracker, nativeNeeds } from '@/lib/agentTracker'
 
 // Starts live location sharing for an agent for as long as they are signed in and punched in, whatever page they are on.
@@ -23,7 +24,9 @@ export default function AgentTracker({ session }: { session: Session }) {
     n.status().then(st => { if (!st.location || !st.background || !st.notifications) return n.requestPermissions() }).catch(() => {})
   }, [])
 
-  if (t.phase !== 'tracking') return null
+  // app v1.7: the setup checklist (all permissions) and the battery saver screen; nothing in a browser or an older app
+  const setup = <TrackingSetup onDuty={t.phase === 'tracking'} />
+  if (t.phase !== 'tracking') return setup
   const sentAgo = t.lastSent ? Math.round((Date.now() - t.lastSent) / 1000) : null
   const stalled = sentAgo === null ? false : sentAgo > 45        // nothing has reached the office for 45 s
   const bad = !!t.error || t.permission === 'denied' || stalled
@@ -38,6 +41,7 @@ export default function AgentTracker({ session }: { session: Session }) {
 
   return (
     <>
+      {setup}
       <button onClick={() => setAsking(true)} className={`fixed bottom-4 left-4 z-40 flex items-center gap-2 rounded-full px-3.5 py-2 text-xs font-semibold shadow-lg ring-1 backdrop-blur ${bad ? 'bg-red-50/95 text-red-700 ring-red-200' : 'bg-white/95 text-ink ring-black/10'}`} aria-label="Location tracking is on. Tap to punch out.">
         <span className="relative flex h-2.5 w-2.5">
           {!bad && <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-emerald-400 opacity-70" />}

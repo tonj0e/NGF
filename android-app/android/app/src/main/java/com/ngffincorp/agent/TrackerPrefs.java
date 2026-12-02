@@ -18,10 +18,17 @@ final class TrackerPrefs {
     double lastLat() { return Double.longBitsToDouble(sp.getLong("lat", Double.doubleToLongBits(0))); }
     double lastLng() { return Double.longBitsToDouble(sp.getLong("lng", Double.doubleToLongBits(0))); }
 
+    // a new start (attendance / sign in) is not a gap since yesterday's last position
     void start(String token, String baseUrl) {
-        sp.edit().putBoolean("active", true).putString("token", token).putString("baseUrl", baseUrl).putString("error", "").apply();
+        sp.edit().putBoolean("active", true).putString("token", token).putString("baseUrl", baseUrl).putString("error", "").putLong("lastFix", 0).apply();
     }
-    void stop() { sp.edit().putBoolean("active", false).putString("token", "").apply(); }
+    void stop() { sp.edit().putBoolean("active", false).putString("token", "").putLong("lastFix", 0).putLong("offlineSince", 0).apply(); }
+    long lastFix() { return sp.getLong("lastFix", 0); }
+    void lastFix(long t) { sp.edit().putLong("lastFix", t).apply(); }
+    long offlineSince() { return sp.getLong("offlineSince", 0); }
+    void offlineSince(long t) { sp.edit().putLong("offlineSince", t).apply(); }
+    boolean autostartDone() { return sp.getBoolean("autostartDone", false); }
+    void autostartDone(boolean v) { sp.edit().putBoolean("autostartDone", v).apply(); }
     void sent(double lat, double lng) {
         sp.edit().putLong("lastSent", System.currentTimeMillis()).putString("error", "")
             .putLong("lat", Double.doubleToLongBits(lat)).putLong("lng", Double.doubleToLongBits(lng)).apply();

@@ -63,7 +63,7 @@ function decodePath(enc: string): Pt[] {
   return out
 }
 
-export default function RouteMap({ start, startLabel, stops, nextId, onPick, roads, bare, heightClass, live, centerOnLive }: {
+export default function RouteMap({ start, startLabel, stops, nextId, onPick, roads, bare, heightClass, live, centerOnLive, trail }: {
   start: Pt | null
   startLabel: string
   stops: SketchStop[]
@@ -73,6 +73,7 @@ export default function RouteMap({ start, startLabel, stops, nextId, onPick, roa
   heightClass?: string // map height (default 420px)
   live?: { lat: number; lng: number; label: string } | null // the agent's current position (moves on its own, no redraw of the route)
   centerOnLive?: number // optional: when this number changes, the map pans to the live marker once
+  trail?: { lat: number; lng: number; saved: boolean }[] | null // the agent's real path today (blue); parts the phone saved without signal are dotted
   roads?: (string | null)[] | null // road shape for each leg (start -> stop 1 -> stop 2 ...), straight line where missing
 }) {
   const box = useRef<HTMLDivElement>(null)
@@ -140,6 +141,29 @@ export default function RouteMap({ start, startLabel, stops, nextId, onPick, roa
     if ((map.getZoom() ?? 0) < 15) map.setZoom(15)
   }, [ready, live, centerOnLive])
   useEffect(() => () => { liveMarker.current?.setMap(null); liveMarker.current = null }, [])
+
+  // the agent's real path today: a solid blue line, dotted where the positions were saved on the phone without signal
+  const trailLines = useRef<google.maps.Polyline[]>([])
+  useEffect(() => {
+    const map = mapRef.current
+    trailLines.current.forEach(l => l.setMap(null)); trailLines.current = []
+    if (!ready || !map || !trail || trail.length < 2) return
+    const gm = w().google.maps as typeof google.maps
+    const BLUE = '#2563eb'
+    let run: { lat: number; lng: number }[] = [trail[0]], saved = trail[0].saved
+    const flush = () => {
+      if (run.length < 2) return
+      trailLines.current.push(saved
+        ? new gm.Polyline({ map, path: run, strokeOpacity: 0, zIndex: 50, icons: [{ icon: { path: gm.SymbolPath.CIRCLE, scale: 2, fillColor: BLUE, fillOpacity: 1, strokeOpacity: 0 }, offset: '0', repeat: '8px' }] })
+        : new gm.Polyline({ map, path: run, strokeColor: BLUE, strokeOpacity: 0.75, strokeWeight: 3, zIndex: 50 }))
+    }
+    for (let i = 1; i < trail.length; i++) {
+      const p = trail[i]
+      if (p.saved !== saved) { run.push(p); flush(); run = [p]; saved = p.saved } else run.push(p)
+    }
+    flush()
+  }, [ready, trail])
+  useEffect(() => () => { trailLines.current.forEach(l => l.setMap(null)); trailLines.current = [] }, [])
 
   // (re)draw pins and lines when the stops change
   useEffect(() => {
@@ -248,6 +272,7 @@ export default function RouteMap({ start, startLabel, stops, nextId, onPick, roa
           <span className="inline-flex items-center gap-1"><span className="h-2.5 w-2.5 rounded-full bg-gold" />Next</span>
           <span className="inline-flex items-center gap-1"><span className="h-2.5 w-2.5 rounded-full bg-green-600" />Done</span>
           {stops.some(s => s.waypoint) && <span className="inline-flex items-center gap-1"><span className="h-2.5 w-2.5 rounded-full border-2 border-violet-600 bg-violet-100" />Subroute</span>}
+          {trail && trail.length > 1 && <span className="inline-flex items-center gap-1"><span className="h-0.5 w-4 bg-blue-600" />Agent&apos;s path{trail.some(p => p.saved) ? ' (dotted: sent after no signal)' : ''}</span>}
         </span>
         <span>{roads?.some(Boolean) ? 'Lines follow the roads' : 'Straight lines show the order, not the road'}</span>
       </div>

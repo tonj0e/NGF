@@ -5,6 +5,7 @@ import { Phone, MapPin, GripVertical, ChevronUp, ChevronDown, Route as RouteIcon
 import RouteMap from '@/components/routes/RouteMap'
 import { fetchRoads } from '@/lib/clientRoads'
 import { ALT_PHONE_LABELS } from '@/lib/phone'
+import { deviceWarning, gapText, type Gap } from '@/lib/trackingTrail'
 
 type Stop = {
   leadId: string; customerName: string; phone: string; altPhone: string; altPhoneLabel: string; place: string; address: string; landmark: string; houseName: string; status: string; submittedDate: string
@@ -383,7 +384,9 @@ function RouteCard({ r, board, date, busy, session, act, startOpen }: {
   const [tracking, setTrackingRaw] = useState(() => { try { return typeof window !== 'undefined' && sessionStorage.getItem(trackKey) === '1' } catch { return false } }) // stays on when you come back from another page
   const setTracking = (v: boolean) => { setTrackingRaw(v); try { v ? sessionStorage.setItem(trackKey, '1') : sessionStorage.removeItem(trackKey) } catch {} }
   const [trackTick, setTrackTick] = useState(() => (tracking ? 1 : 0))
-  const [liveLoc, setLiveLoc] = useState<{ lat: number; lng: number; at: string | null; online: boolean; ageMin: number | null } | null>(null)
+  const [liveLoc, setLiveLoc] = useState<{ lat: number; lng: number; at: string | null; online: boolean; ageMin: number | null; battery: number | null; powerSave: boolean | null; lastGap: Gap | null } | null>(null)
+  // the agent's path today (every position, also the ones the phone saved without signal), drawn on the map while tracking
+  const [trail, setTrail] = useState<{ lat: number; lng: number; saved: boolean }[] | null>(null)
   const [liveState, setLiveState] = useState<'idle' | 'loading' | 'none' | 'error'>('idle')
   useEffect(() => {
     if (!tracking || !open) return
@@ -399,12 +402,27 @@ function RouteCard({ r, board, date, busy, session, act, startOpen }: {
         const me = json.success ? (json.data.locations || []).find((l: { agentId: string }) => l.agentId === r.agentId) : null
         if (!json.success) setLiveState('error')
         else if (!me || me.latitude == null || me.longitude == null) { setLiveLoc(null); setLiveState('none') }
-        else { setLiveLoc({ lat: me.latitude, lng: me.longitude, at: me.locationUpdatedAt, online: !!me.isOnline, ageMin: me.ageMinutes }); setLiveState('idle') }
+        else { setLiveLoc({ lat: me.latitude, lng: me.longitude, at: me.locationUpdatedAt, online: !!me.isOnline, ageMin: me.ageMinutes, battery: me.battery ?? null, powerSave: me.powerSave ?? null, lastGap: me.lastGap ?? null }); setLiveState('idle') }
       } catch { if (!dead) setLiveState('error') } finally { busyNow = false }
     }
     setLiveState('loading')
     load()
     const t = setInterval(load, 10000)
+    return () => { dead = true; clearInterval(t) }
+  }, [tracking, open, r.agentId, session.token])
+  useEffect(() => {
+    if (!tracking || !open) return
+    let dead = false
+    const load = async () => {
+      if (document.hidden) return
+      try {
+        const res = await fetch(`/api/agent/location?trail=${encodeURIComponent(r.agentId)}`, { headers: { Authorization: `Bearer ${session.token}` } })
+        const json = await res.json()
+        if (!dead && json.success) setTrail((json.data.points as [number, number, number, number][]).map(p => ({ lat: p[1], lng: p[2], saved: p[3] === 1 })))
+      } catch { /* keep the last trail */ }
+    }
+    load()
+    const t = setInterval(load, 30000)
     return () => { dead = true; clearInterval(t) }
   }, [tracking, open, r.agentId, session.token])
   const liveProp = useMemo(() => tracking && liveLoc ? { lat: liveLoc.lat, lng: liveLoc.lng, label: r.name.split(' ')[0] } : null, [tracking, liveLoc?.lat, liveLoc?.lng, r.name]) // eslint-disable-line react-hooks/exhaustive-deps
@@ -528,7 +546,9 @@ function RouteCard({ r, board, date, busy, session, act, startOpen }: {
           {liveState === 'none' && <span className="font-semibold text-amber-700">No location yet for {r.name}. The agent has not marked attendance or shared a position.</span>}
           {liveLoc && (liveLoc.online
             ? <span className="inline-flex items-center gap-1 font-semibold text-green-700"><span className="h-2 w-2 animate-pulse rounded-full bg-green-500" />Live · {r.name} · updated {liveLoc.ageMin != null && liveLoc.ageMin > 0 ? `${liveLoc.ageMin} min ago` : 'just now'}</span>
-            : <span className="font-semibold text-amber-700">{r.name} is offline. Last seen {liveLoc.ageMin != null ? (liveLoc.ageMin >= 60 ? `${Math.floor(liveLoc.ageMin / 60)}h ${liveLoc.ageMin % 60}m` : `${liveLoc.ageMin} min`) : 'a while'} ago at this spot.</span>)}
+            : <span className="font-semibold text-amber-700">{r.name} is offline. Last seen {liveLoc.ageMin != null ? (liveLoc.ageMin >= 60 ? `${Math.floor(liveLoc.ageMin / 60)}h ${liveLoc.ageMin % 60}m` : `${liveLoc.ageMin} min`) : 'a while'} ago at this spot.{liveLoc.powerSave ? ' Battery saver was on at the last report.' : ''}</span>)}
+          {liveLoc && deviceWarning(liveLoc) && <span className="rounded-full bg-red-100 px-2 py-0.5 font-semibold text-red-700">⚠ {deviceWarning(liveLoc)}</span>}
+          {liveLoc?.lastGap && gapText(liveLoc.lastGap) && <span className="w-full text-soft">Last gap: {gapText(liveLoc.lastGap)}</span>}
         </p>
       )}
 
@@ -603,7 +623,7 @@ function RouteCard({ r, board, date, busy, session, act, startOpen }: {
       </div>
       {mapStops.length > 0 && (
         <div className="overflow-hidden rounded-2xl border border-line lg:h-full">
-          <RouteMap bare heightClass="h-[480px] lg:h-[calc(100vh-12rem-2.5rem)] lg:min-h-[420px]" start={startPt} startLabel="START" stops={mapStops} nextId={nextStop?.id} roads={roads} live={liveProp} centerOnLive={trackTick} />
+          <RouteMap bare heightClass="h-[480px] lg:h-[calc(100vh-12rem-2.5rem)] lg:min-h-[420px]" start={startPt} startLabel="START" stops={mapStops} nextId={nextStop?.id} roads={roads} live={liveProp} centerOnLive={trackTick} trail={tracking ? trail : null} />
         </div>
       )}
       </div>

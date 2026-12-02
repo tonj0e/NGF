@@ -17,3 +17,11 @@
 **Gradle note:** `android/gradle.properties` has the file watcher, parallel mode and daemon switched off, because the build froze on this Mac without that.
 
 **Limits:** some phone brands (Xiaomi, Oppo, Vivo, Realme) close background apps aggressively; the app asks for the battery exemption, and on those brands the agent may also need to lock the app in Recent apps. Not tested on a real phone yet.
+
+## App v1.7 (2026-12-02)
+
+- **Quiet notification:** Android requires a notification for background location; it is now on the silent, lowest-priority channel `ngf_tracking_quiet` (old `ngf_tracking` channel deleted), so it sits folded at the bottom with no sound or icon in the status bar on most phones.
+- **Offline buffer:** with no network, positions are saved on the phone (`TrackerQueue.java`, file `ngf_offline_positions.json`, up to 2000, sent in batches of 700) and sent as `points` when the signal returns. The server stores them in `agent_location_points` (migration `20261202100000_agent_location_trail.sql`), so the Routes page shows the real path (dotted blue line for offline parts) instead of a jump.
+- **Phone status:** each request also carries `battery`, `powerSave`, `appVersion` and the last `gap` (`network`, `battery_saver`, `phone_paused`). Staff see a red badge ("Battery saver on · 32%", "Battery low · 12%") and a "Last gap" line on the Routes page. Rules: `lib/trackingTrail.ts` (unit tested).
+- **Setup checklist:** `components/agent/TrackingSetup.tsx` blocks the app until location on, location allowed, "Allow all the time", precise location, battery Unrestricted, notifications and (on Xiaomi/Oppo/Vivo/Realme/OnePlus/Samsung/Huawei etc.) auto-start are all green. Auto-start cannot be read by an app; the agent taps "Done". While on duty, battery saver ON shows a red full screen until it is switched off.
+- **API:** `GET /api/agent/location?trail=<agentId>` returns today's points (IST day). No retention cleanup for `agent_location_points` yet.

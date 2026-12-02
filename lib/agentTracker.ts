@@ -30,10 +30,15 @@ const STALE_MS = 25_000                             // no position for this long
 
 // Inside the NGF Agent Android app, a native service does the sharing (it keeps going with the app closed and the phone locked).
 // In a normal browser or the installed web app, this file does it itself while the page is open.
-type NativeStatus = { active: boolean; lastSent: number; error: string; lat: number; lng: number; location: boolean; background: boolean; notifications: boolean; batteryUnrestricted: boolean; version: string }
+export type NativeStatus = {
+  active: boolean; lastSent: number; error: string; lat: number; lng: number; location: boolean; background: boolean; notifications: boolean; batteryUnrestricted: boolean; version: string
+  // app v1.7 and later only (undefined in older apps)
+  powerSave?: boolean; precise?: boolean; locationOn?: boolean; autostartBrand?: string; autostartDone?: boolean; battery?: number
+}
 type NativeTracker = {
   status(): Promise<NativeStatus>; requestPermissions(): Promise<NativeStatus>; start(o: { token: string; baseUrl: string }): Promise<NativeStatus>
-  stop(): Promise<NativeStatus>; openBatterySettings(): Promise<void>; openAppSettings(): Promise<void>; setPending(o: { count: number }): Promise<void>; saveImage?(o: { data: string; name: string }): Promise<void>; saveFile?(o: { data: string; name: string; mime: string }): Promise<void>
+  stop(): Promise<NativeStatus>; openBatterySettings(): Promise<void>; openAppSettings(): Promise<void>;
+  openAutostartSettings?(): Promise<void>; setAutostartDone?(o: { done: boolean }): Promise<NativeStatus>; openBatterySaverSettings?(): Promise<void>; openLocationSettings?(): Promise<void>; setPending(o: { count: number }): Promise<void>; saveImage?(o: { data: string; name: string }): Promise<void>; saveFile?(o: { data: string; name: string; mime: string }): Promise<void>
 }
 export function nativeTracker(): NativeTracker | null {
   try {
